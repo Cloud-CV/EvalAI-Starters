@@ -1,6 +1,7 @@
 import json
 import os
 import time
+from urllib.parse import unquote, urlsplit
 
 import requests
 
@@ -17,29 +18,39 @@ save_dir = os.environ.get("SAVE_DIR", "./")
 
 
 def download(submission, save_dir):
-    response = requests.get(submission["input_file"])
+    # The link is private and expires. Do not log it or pass it to evaluate().
+    url = submission["input_file"]
+    response = requests.get(url)
+    response.raise_for_status()
     submission_file_path = os.path.join(
-        save_dir, submission["input_file"].split("/")[-1]
+        save_dir, os.path.basename(unquote(urlsplit(url).path))
     )
     with open(submission_file_path, "wb") as f:
         f.write(response.content)
     return submission_file_path
 
 
-def update_running(evalai, submission_pk):
+def attempt(submission):
+    """Say which run of the submission this is, so a re-run replaces the old score"""
+    return {"evaluation_attempt": submission.get("evaluation_attempt", 0)}
+
+
+def update_running(evalai, submission):
     status_data = {
-        "submission": submission_pk,
+        "submission": submission["id"],
         "submission_status": "RUNNING",
+        **attempt(submission),
     }
     update_status = evalai.update_submission_status(status_data)
 
 
 def update_failed(
-    evalai, phase_pk, submission_pk, submission_error, stdout="", metadata=""
+    evalai, phase_pk, submission, submission_error, stdout="", metadata=""
 ):
     submission_data = {
         "challenge_phase": phase_pk,
-        "submission": submission_pk,
+        "submission": submission["id"],
+        **attempt(submission),
         "stdout": stdout,
         "stderr": submission_error,
         "submission_status": "FAILED",
@@ -51,7 +62,7 @@ def update_failed(
 def update_finished(
     evalai,
     phase_pk,
-    submission_pk,
+    submission,
     result,
     submission_error="",
     stdout="",
@@ -59,7 +70,8 @@ def update_finished(
 ):
     submission_data = {
         "challenge_phase": phase_pk,
-        "submission": submission_pk,
+        "submission": submission["id"],
+        **attempt(submission),
         "stdout": stdout,
         "stderr": submission_error,
         "submission_status": "FINISHED",
@@ -93,16 +105,16 @@ if __name__ == "__main__":
 
             else:
                 if submission.get("status") == "submitted":
-                    update_running(evalai, submission_pk)
+                    update_running(evalai, submission)
                 submission_file_path = download(submission, save_dir)
                 try:
                     results = evaluate(
                         submission_file_path, challenge_phase["codename"]
                     )
                     update_finished(
-                        evalai, phase_pk, submission_pk, json.dumps(results["result"])
+                        evalai, phase_pk, submission, json.dumps(results["result"])
                     )
                 except Exception as e:
-                    update_failed(evalai, phase_pk, submission_pk, str(e))
+                    update_failed(evalai, phase_pk, submission, str(e))
         # Poll challenge queue for new submissions
         time.sleep(60)

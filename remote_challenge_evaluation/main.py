@@ -20,10 +20,24 @@ save_dir = os.environ.get("SAVE_DIR", "./")
 def download(submission, save_dir):
     # The link is private and expires. Do not log it or pass it to evaluate().
     url = submission["input_file"]
-    response = requests.get(url)
-    response.raise_for_status()
+    try:
+        response = requests.get(url, timeout=60)
+        response.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        # The original error contains the link, so report only what went wrong.
+        reason = type(e).__name__
+        if e.response is not None:
+            reason = "HTTP {}".format(e.response.status_code)
+        raise RuntimeError(
+            "Could not download the submission file ({})".format(reason)
+        ) from None
+    # Its own folder, so a file cannot replace another one with the same name
+    submission_dir = os.path.join(
+        save_dir, "submission_{}".format(submission["id"])
+    )
+    os.makedirs(submission_dir, exist_ok=True)
     submission_file_path = os.path.join(
-        save_dir, os.path.basename(unquote(urlsplit(url).path))
+        submission_dir, os.path.basename(unquote(urlsplit(url).path))
     )
     with open(submission_file_path, "wb") as f:
         f.write(response.content)
@@ -106,8 +120,8 @@ if __name__ == "__main__":
             else:
                 if submission.get("status") == "submitted":
                     update_running(evalai, submission)
-                submission_file_path = download(submission, save_dir)
                 try:
+                    submission_file_path = download(submission, save_dir)
                     results = evaluate(
                         submission_file_path, challenge_phase["codename"]
                     )

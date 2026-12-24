@@ -35,7 +35,11 @@ class EvalAI_Interface:
         Returns:
             [dict]: Authorization header
         """
-        headers = {"Authorization": "Bearer {}".format(self.AUTH_TOKEN)}
+        headers = {
+            "Authorization": "Bearer {}".format(self.AUTH_TOKEN),
+            # Tells EvalAI that this worker can use its private file links.
+            "X-EvalAI-Worker-Files": "1",
+        }
         return headers
 
     def make_request(self, url, method, data=None):

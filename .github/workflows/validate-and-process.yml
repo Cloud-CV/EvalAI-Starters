@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   validate-host-config:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       is_valid: ${{ steps.validate.outputs.is_valid }}
       is_localhost: ${{ steps.validate.outputs.is_localhost }}
@@ -125,7 +125,7 @@ jobs:
       always() && 
       needs.validate-host-config.outputs.is_valid == 'true' &&
       (needs.check-self-hosted-requirements.result == 'success' || needs.check-self-hosted-requirements.result == 'skipped')
-    runs-on: ${{ needs.validate-host-config.outputs.requires_self_hosted == 'true' && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ needs.validate-host-config.outputs.requires_self_hosted == 'true' && 'self-hosted' || 'ubuntu-24.04' }}
     
     steps:
       - name: Checkout challenge branch
